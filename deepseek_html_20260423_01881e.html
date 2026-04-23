@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MADARA ADMIN · APPROVAL PANEL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { background: #0a0000; color: #fff; font-family: 'Rajdhani', sans-serif; }
+    .card { background: rgba(30,0,0,0.7); border: 1px solid #b91c1c; border-radius: 24px; padding: 20px; }
+    .btn { background: #b91c1c; color: white; padding: 8px 16px; border-radius: 40px; font-weight: bold; cursor: pointer; }
+    .btn-green { background: #166534; }
+    .btn-gray { background: #374151; }
+  </style>
+</head>
+<body class="p-4">
+  <div class="max-w-4xl mx-auto">
+    <h1 class="text-4xl font-black text-red-600 mb-2">🔴 MADARA ADMIN</h1>
+    <p class="text-red-300 mb-6">Approve or reject user access requests</p>
+
+    <div id="login-panel" class="card mb-6">
+      <input type="password" id="admin-pass" placeholder="Admin Password" class="w-full bg-black/60 border border-red-700 rounded-xl p-3 text-white mb-3">
+      <button onclick="login()" class="btn w-full">UNLOCK</button>
+    </div>
+
+    <div id="admin-content" class="hidden">
+      <div class="flex gap-4 mb-6">
+        <button onclick="loadPending()" class="btn">Pending Requests</button>
+        <button onclick="loadApproved()" class="btn bg-gray-700">Approved Users</button>
+      </div>
+      <div id="list-container" class="space-y-3"></div>
+    </div>
+  </div>
+  <script>
+    const DB_URL = "https://madara-27569-default-rtdb.firebaseio.com";
+    const ADMIN_PASS = "uchiha123"; // Change this to your own password
+
+    let isLogged = false;
+
+    async function firebaseGet(path) {
+      const res = await fetch(`${DB_URL}/${path}.json`);
+      return res.json();
+    }
+    async function firebasePut(path, data) {
+      await fetch(`${DB_URL}/${path}.json`, { method: 'PUT', body: JSON.stringify(data) });
+    }
+    async function firebaseDelete(path) {
+      await fetch(`${DB_URL}/${path}.json`, { method: 'DELETE' });
+    }
+
+    window.login = () => {
+      const pass = document.getElementById('admin-pass').value;
+      if (pass === ADMIN_PASS) {
+        isLogged = true;
+        document.getElementById('login-panel').classList.add('hidden');
+        document.getElementById('admin-content').classList.remove('hidden');
+        loadPending();
+      } else {
+        alert('Wrong password');
+      }
+    };
+
+    async function loadPending() {
+      const data = await firebaseGet('requests');
+      const container = document.getElementById('list-container');
+      if (!data) return container.innerHTML = '<p class="text-gray-400">No pending requests</p>';
+      let html = '';
+      for (const [deviceId, req] of Object.entries(data)) {
+        if (req.status !== 'pending') continue;
+        html += `<div class="card flex justify-between items-center">
+          <div><p class="text-red-300">UID: ${req.uid}</p><p class="text-xs text-gray-400">Device: ${deviceId.slice(0,15)}...</p><p class="text-xs text-gray-500">${new Date(req.timestamp).toLocaleString()}</p></div>
+          <div class="flex gap-2">
+            <button onclick="approve('${deviceId}', '${req.uid}')" class="btn btn-green">Approve</button>
+            <button onclick="reject('${deviceId}')" class="btn btn-gray">Reject</button>
+          </div>
+        </div>`;
+      }
+      container.innerHTML = html || '<p>No pending requests</p>';
+    }
+
+    window.approve = async (deviceId, uid) => {
+      await firebasePut(`approved/${deviceId}`, { uid, deviceId, approvedAt: Date.now() });
+      await firebaseDelete(`requests/${deviceId}`);
+      loadPending();
+      alert('User approved');
+    };
+
+    window.reject = async (deviceId) => {
+      // Mark as rejected
+      const reqRes = await firebaseGet(`requests/${deviceId}`);
+      if (reqRes) {
+        reqRes.status = 'rejected';
+        await firebasePut(`requests/${deviceId}`, reqRes);
+      }
+      loadPending();
+      alert('User rejected');
+    };
+
+    async function loadApproved() {
+      const data = await firebaseGet('approved');
+      const container = document.getElementById('list-container');
+      if (!data) return container.innerHTML = '<p>No approved users</p>';
+      let html = '';
+      for (const [deviceId, info] of Object.entries(data)) {
+        html += `<div class="card"><p>UID: ${info.uid} | Device: ${deviceId}</p></div>`;
+      }
+      container.innerHTML = html;
+    }
+
+    window.loadApproved = loadApproved;
+    window.loadPending = loadPending;
+  </script>
+</body>
+</html>
